@@ -1,0 +1,232 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-title>Sleep Tracker</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="ion-padding">
+  <ion-segment [value]="tab" (ionChange)="onTabChange($event)">
+    <ion-segment-button value="log">
+      <ion-label>Log</ion-label>
+    </ion-segment-button>
+    <ion-segment-button value="history">
+      <ion-label>History</ion-label>
+    </ion-segment-button>
+  </ion-segment>
+
+  <!-- LOG -->
+  <div *ngIf="tab === 'log'">
+    <ion-card>
+      <ion-card-header>
+        <ion-card-title>Overnight Sleep (1 per day)</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <ion-item>
+          <ion-label position="stacked">Bed time</ion-label>
+          <ion-datetime presentation="date-time" [value]="bedTimeISO" (ionChange)="onBedTimeChange($event)"></ion-datetime>
+        </ion-item>
+
+        <ion-item>
+          <ion-label position="stacked">Wake time</ion-label>
+          <ion-datetime presentation="date-time" [value]="wakeTimeISO" (ionChange)="onWakeTimeChange($event)"></ion-datetime>
+        </ion-item>
+
+        <ion-button expand="block" (click)="saveOvernight()">Save Overnight</ion-button>
+      </ion-card-content>
+    </ion-card>
+
+    <ion-card>
+      <ion-card-header>
+        <ion-card-title>Sleepiness (SSS 1–7)</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <ion-item>
+          <ion-label position="stacked">Level</ion-label>
+          <ion-select [value]="sleepinessLevel" (ionChange)="onSleepinessLevelChange($event)">
+            <ion-select-option *ngFor="let n of [1,2,3,4,5,6,7]" [value]="n">{{ n }}</ion-select-option>
+          </ion-select>
+        </ion-item>
+
+        <ion-item>
+          <ion-label position="stacked">Time</ion-label>
+          <ion-datetime presentation="date-time" [value]="sleepinessTimeISO" (ionChange)="onSleepinessTimeChange($event)"></ion-datetime>
+        </ion-item>
+
+        <ion-button expand="block" (click)="saveSleepiness()">Save Sleepiness</ion-button>
+      </ion-card-content>
+    </ion-card>
+
+    <!-- Reminder -->
+    <ion-card>
+      <ion-card-header>
+        <ion-card-title>Reminder</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <ion-item>
+          <ion-label position="stacked">Mode</ion-label>
+          <ion-select [value]="reminderMode" (ionChange)="onReminderModeChange($event)">
+            <ion-select-option value="demo10s">Demo: remind in 10 seconds</ion-select-option>
+            <ion-select-option value="daily">Daily (choose time)</ion-select-option>
+          </ion-select>
+        </ion-item>
+
+        <div *ngIf="reminderMode === 'daily'">
+          <ion-item>
+            <ion-label position="stacked">Daily time</ion-label>
+            <ion-datetime presentation="time" [value]="dailyTimeISO" (ionChange)="onDailyTimeChange($event)"></ion-datetime>
+          </ion-item>
+        </div>
+
+        <ion-button expand="block" (click)="toggleReminder()">
+          {{ reminderEnabled ? 'Disable Reminder' : 'Enable Reminder' }}
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+  </div>
+
+  <!-- HISTORY -->
+  <div *ngIf="tab === 'history'">
+    <ion-card>
+      <ion-card-header>
+        <ion-card-title>Insights (Last 7 days)</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <div><b>Avg sleep:</b> {{ avgSleepHours7.toFixed(2) }}h ({{ overnight7Count }} nights)</div>
+        <div><b>Avg sleepiness:</b> {{ avgSleepiness7.toFixed(2) }} ({{ sleepiness7Count }} logs)</div>
+
+        <div *ngIf="lastOvernight" style="margin-top: 10px;">
+          <b>Last sleep:</b> {{ lastOvernight.hours.toFixed(2) }}h
+          <div style="opacity: 0.8;">{{ fmt(lastOvernight.start) }} → {{ fmt(lastOvernight.end) }}</div>
+        </div>
+
+        <div *ngIf="lastSleepiness" style="margin-top: 10px;">
+          <b>Last sleepiness:</b> Level {{ lastSleepiness.level }}
+          <div style="opacity: 0.8;">{{ lastSleepiness.desc }}</div>
+          <div style="opacity: 0.8;">{{ fmt(lastSleepiness.at) }}</div>
+        </div>
+
+        <div *ngIf="sleepTrend7.length > 0" style="margin-top: 12px;">
+          <b>Sleep trend:</b>
+          <div *ngFor="let t of sleepTrend7; trackBy: trackByTrend" style="margin-top: 8px;">
+            <div style="display:flex; justify-content:space-between; font-size: 0.95em;">
+              <span>{{ t.label }}</span>
+              <span>{{ t.hours.toFixed(1) }}h</span>
+            </div>
+            <ion-progress-bar [value]="trendBarValue(t.hours)"></ion-progress-bar>
+          </div>
+        </div>
+      </ion-card-content>
+    </ion-card>
+
+    <ion-card>
+      <ion-card-header>
+        <ion-card-title>Overnight History</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <ion-list>
+          <ion-item *ngFor="let o of historyOvernight; trackBy: trackByOvernight">
+            <ion-label>
+              <div><b>{{ fmt(getOvernightStart(o)) }}</b> → {{ fmt(getOvernightEnd(o)) }}</div>
+              <div>Duration: {{ overnightDurationHours(o) }}</div>
+            </ion-label>
+
+            <ion-button slot="end" fill="clear" (click)="openEditOvernight(o)">Edit</ion-button>
+            <ion-button slot="end" fill="clear" (click)="deleteOvernight(o)">Delete</ion-button>
+          </ion-item>
+        </ion-list>
+      </ion-card-content>
+    </ion-card>
+
+    <ion-card>
+      <ion-card-header>
+        <ion-card-title>Sleepiness History</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <ion-list>
+          <ion-item *ngFor="let s of historySleepiness; trackBy: trackBySleepiness">
+            <ion-label>
+              <div><b>Level {{ getSleepinessLevel(s) }}</b></div>
+              <div style="opacity:0.85;">{{ sssDesc(getSleepinessLevel(s)) }}</div>
+              <div>{{ fmt(getSleepinessAt(s)) }}</div>
+            </ion-label>
+
+            <ion-button slot="end" fill="clear" (click)="openEditSleepiness(s)">Edit</ion-button>
+            <ion-button slot="end" fill="clear" (click)="deleteSleepiness(s)">Delete</ion-button>
+          </ion-item>
+        </ion-list>
+      </ion-card-content>
+    </ion-card>
+  </div>
+
+  <!-- EDIT MODAL -->
+  <!-- EDIT MODAL (fixed header buttons + ng-template) -->
+<ion-modal
+  [isOpen]="editOpen"
+  (didDismiss)="closeEdit()"
+  [backdropDismiss]="true"
+>
+  <ng-template>
+    <ion-header>
+      <ion-toolbar>
+        <ion-buttons slot="start">
+          <ion-button (click)="closeEdit()">Cancel</ion-button>
+        </ion-buttons>
+
+        <ion-title>Edit</ion-title>
+
+        <ion-buttons slot="end">
+          <ion-button (click)="saveEdit()">Save</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content class="ion-padding">
+      <div *ngIf="editKind === 'overnight'">
+        <ion-item>
+          <ion-label position="stacked">Bed time</ion-label>
+          <ion-datetime
+            presentation="date-time"
+            preferWheel="true"
+            [value]="editBedISO"
+            (ionChange)="onEditBedChange($event)"
+          ></ion-datetime>
+        </ion-item>
+
+        <ion-item>
+          <ion-label position="stacked">Wake time</ion-label>
+          <ion-datetime
+            presentation="date-time"
+            preferWheel="true"
+            [value]="editWakeISO"
+            (ionChange)="onEditWakeChange($event)"
+          ></ion-datetime>
+        </ion-item>
+      </div>
+
+      <div *ngIf="editKind === 'sleepiness'">
+        <ion-item>
+          <ion-label position="stacked">Level</ion-label>
+          <ion-select [value]="editSleepLevel" (ionChange)="onEditSleepLevelChange($event)">
+            <ion-select-option *ngFor="let n of [1,2,3,4,5,6,7]" [value]="n">
+              {{ n }}
+            </ion-select-option>
+          </ion-select>
+        </ion-item>
+
+        <ion-item>
+          <ion-label position="stacked">Time</ion-label>
+          <ion-datetime
+            presentation="date-time"
+            preferWheel="true"
+            [value]="editSleepAtISO"
+            (ionChange)="onEditSleepAtChange($event)"
+          ></ion-datetime>
+        </ion-item>
+      </div>
+
+      <ion-button expand="block" fill="clear" (click)="closeEdit()">
+        Close
+      </ion-button>
+    </ion-content>
+  </ng-template>
+</ion-modal>
